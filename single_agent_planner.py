@@ -8,6 +8,10 @@ def move(loc, dir):
 
 def move_joint_state(locs, dir):
     new_locs = []
+    directions = [(0, -1), (1, 0), (0, 1), (-1, 0), (0, 0)]
+    for i in range(len(locs)):
+        dx, dy = directions[dir[i]]
+        new_locs.append((locs[i][0] + dx, locs[i][1] + dy))
 
     return new_locs
 
@@ -16,6 +20,13 @@ def generate_motions_recursive(num_agents, cur_agent):
     directions = [(0, -1), (1, 0), (0, 1), (-1, 0), (0, 0)]
 
     joint_state_motions = []
+    if cur_agent == num_agents:
+        return [[]]
+
+    next_motions = generate_motions_recursive(num_agents, cur_agent + 1)
+    for dir_idx in range(len(directions)):
+        for tail in next_motions:
+            joint_state_motions.append([dir_idx] + tail)
 
     return joint_state_motions
 
@@ -24,10 +35,14 @@ def is_valid_motion(old_loc, new_loc):
     ##############################
     # Task 1.3/1.4: Check if a move from old_loc to new_loc is valid
     # Check if two agents are in the same location (vertex collision)
-    # TODO
+    if len(set(new_loc)) != len(new_loc):
+        return False
 
     # Check edge collision
-    # TODO
+    for i in range(len(old_loc)):
+        for j in range(i + 1, len(old_loc)):
+            if old_loc[i] == new_loc[j] and old_loc[j] == new_loc[i]:
+                return False
 
     return True
 
@@ -200,8 +215,8 @@ def joint_state_a_star(my_map, starts, goals, h_values, num_agents):
     h_value = 0
     ##############################
     # Task 1.1: Iterate through starts and use list of h_values to calculate total h_value for root node
-    #
-    # TODO
+    for i in range(num_agents):
+        h_value += h_values[i][starts[i]]
 
     root = {'loc': starts, 'g_val': 0, 'h_val': h_value, 'parent': None}
     push_node(open_list, root)
@@ -209,8 +224,6 @@ def joint_state_a_star(my_map, starts, goals, h_values, num_agents):
 
     ##############################
     # Task 1.1:  Generate set of all possible motions in joint state space
-    #
-    # TODO
     directions = generate_motions_recursive(num_agents, 0)
     while len(open_list) > 0:
         curr = pop_node(open_list)
@@ -222,33 +235,31 @@ def joint_state_a_star(my_map, starts, goals, h_values, num_agents):
 
             ##############################
             # Task 1.1:  Update position of each agent
-            #
-            # TODO
             child_loc = move_joint_state(curr['loc'], dir)
 
             if not all_in_map(my_map, child_loc):
                 continue
             ##############################
             # Task 1.1:  Check if any agent is in an obstacle
-            #
             valid_move = True
-            # TODO
+            for loc in child_loc:
+                if my_map[loc[0]][loc[1]]:
+                    valid_move = False
+                    break
 
             if not valid_move:
                 continue
 
             ##############################
             # Task 1.1:   check for collisions
-            #
-            # TODO
             if not is_valid_motion(curr['loc'], child_loc):
                 continue
 
             ##############################
             # Task 1.1:  Calculate heuristic value
-            #
-            # TODO
             h_value = 0
+            for i in range(num_agents):
+                h_value += h_values[i][child_loc[i]]
 
             # Create child node
             child = {'loc': child_loc,

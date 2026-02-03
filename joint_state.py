@@ -31,14 +31,22 @@ class JointStateSolver(object):
 
         ##############################
         # Task 1.1: Read function prototype and call joint_state_a_star here
-        # TODO
-        path = None
+        path = joint_state_a_star(
+            self.my_map,
+            self.starts,
+            self.goals,
+            self.heuristics,
+            self.num_of_agents,
+        )
 
         if path is None:
             return None
                 
         # Task 1.1: Convert the joint state path to a list of paths for each agent
-        # TODO
+        result = [[] for _ in range(self.num_of_agents)]
+        for joint_loc in path:
+            for agent_idx in range(self.num_of_agents):
+                result[agent_idx].append(joint_loc[agent_idx])
 
         ##############################
 
