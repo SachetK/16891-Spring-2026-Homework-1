@@ -12,7 +12,10 @@ def generate_priority_pairs(collision):
     priority_pairs = []
 
     ##############################
-    # TODO Task 4.1: Generate list of priority pairs based on the given collision
+    a1 = collision['a1']
+    a2 = collision['a2']
+    priority_pairs.append((a1, a2))
+    priority_pairs.append((a2, a1))
 
     return priority_pairs
 
@@ -96,7 +99,7 @@ class PBSSolver(object):
             self.search_stack.append(node)
             return
 
-        index = 0
+        index = len(self.search_stack)
         for i in range(len(self.search_stack)):
             if node['cost'] <= self.search_stack[i]['cost']:
                 index = i
@@ -111,7 +114,47 @@ class PBSSolver(object):
 
     def update_plan(self, node, i):
 
-        # Task 4.2 TODO : Refer to the given psuedocode or the cited paper for more details on what this function does
+        # Task 4.2: Refer to the given psuedocode or the cited paper for more details on what this function does
+        agents = get_lower_priority_agents(node['priority_pairs'], i)
+        if agents == []:
+            return False
+
+        for agent in agents:
+            higher_priority_agents = get_higher_priority_agents(node['priority_pairs'], agent)
+
+            constraints = []
+            planned_cost = 0
+            for higher_agent in higher_priority_agents:
+                if higher_agent == agent:
+                    continue
+                path = node['paths'][higher_agent]
+                if path is None:
+                    continue
+                planned_cost += len(path) - 1
+
+            map_size = len(self.my_map) * len(self.my_map[0])
+            max_timestep = planned_cost + map_size
+
+            for higher_agent in higher_priority_agents:
+                if higher_agent == agent:
+                    continue
+                path = node['paths'][higher_agent]
+                if path is None:
+                    continue
+                for t in range(len(path)):
+                    constraints.append({'agent': agent, 'loc': [path[t]], 'timestep': t})
+                    if t > 0:
+                        constraints.append({'agent': agent, 'loc': [path[t], path[t - 1]], 'timestep': t})
+
+                goal_timestep = len(path) - 1
+                for t in range(goal_timestep, goal_timestep + max_timestep):
+                    constraints.append({'agent': agent, 'loc': [path[-1]], 'timestep': t})
+
+            path = a_star(self.my_map, self.starts[agent], self.goals[agent], self.heuristics[agent],
+                          agent, constraints)
+            if path is None:
+                return False
+            node['paths'][agent] = path
 
         return True
 
@@ -132,29 +175,36 @@ class PBSSolver(object):
         ##############################
         # Task 4.2: Initialize the root node dict, what will be the initial priority pairs for standard PBS?
         #
-        # TODO      
-        root = None
+        root = {
+            'cost': 0,
+            'priority_pairs': [],
+            'paths': [None for _ in range(self.num_of_agents)],
+            'collisions': [],
+        }
 
         ##############################
         # Task 4.2: Find initial path for each agent
         #   
         for i in range(self.num_of_agents):
-            self.update_plan(root, i)
+            update_success = self.update_plan(root, i)
+            if not update_success:
+                raise BaseException('No solutions')
 
         root['cost'] = get_sum_of_cost(root['paths'])
         root['collisions'] = detect_collisions_among_all_paths(root['paths'])
 
         ##############################
         # Task 4.2: Add root to search stack
-        # TODO
+        self.push_node_to_stack(root)
+        self.num_of_generated += 1
 
         while len(self.search_stack) > 0:
 
             ##############################
             # Task 4.2: Get next node from stack
             #     
-            # TODO
-            next_node = None
+            next_node = self.pop_node_from_stack()
+            self.num_of_expanded += 1
 
             # print expanded node info
             print("Expanded node cost: {} priority {} collisions {}".format(next_node['cost'],
@@ -172,6 +222,7 @@ class PBSSolver(object):
             priority_pairs = generate_priority_pairs(collision)
 
             # Create child nodes
+            child_nodes = []
             for priority_pair in priority_pairs:
                 # agent = constraint['agent']
 
@@ -183,7 +234,9 @@ class PBSSolver(object):
                 # - Duplicate detection - check if priority pair already exists in parent node
                 # - If priority pair already exists in parent node, skip this child
                 # - Else add priority pair to child priority pairs
-                # TODO
+                if priority_pair in child['priority_pairs']:
+                    continue
+                child['priority_pairs'].append(priority_pair)
 
                 ##############################
                 # Task 4.2:  Replan for all agents in topological order
@@ -193,10 +246,17 @@ class PBSSolver(object):
                 if update_success:
                     child['cost'] = get_sum_of_cost(child['paths'])
                     child['collisions'] = detect_collisions_among_all_paths(child['paths'])
+                    heapq.heappush(child_nodes, (child['cost'], random.random(), child))
 
             ##############################
             # Task 4.2:  # Add nodes to stack from heap in non increasing order of cost
-            # TODO
+            ordered_children = []
+            while len(child_nodes) > 0:
+                _, _, child = heapq.heappop(child_nodes)
+                ordered_children.append(child)
+            for child in reversed(ordered_children):
+                self.push_node_to_stack(child)
+                self.num_of_generated += 1
 
         return None
 

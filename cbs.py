@@ -1,6 +1,7 @@
 import time as timer
 import heapq
 import random
+import copy
 from single_agent_planner import compute_heuristics, a_star, get_location, get_sum_of_cost
 
 
@@ -12,7 +13,18 @@ def detect_first_collision_for_path_pair(path1, path2):
     #           An edge collision occurs if the robots swap their location at the same timestep.
     #           You should use "get_location(path, t)" to get the location of a robot at time t.
 
-    pass
+    max_t = max(len(path1), len(path2))
+    for t in range(max_t):
+        loc1 = get_location(path1, t)
+        loc2 = get_location(path2, t)
+        if loc1 == loc2:
+            return {'loc': [loc1], 'timestep': t}
+        if t > 0:
+            prev1 = get_location(path1, t - 1)
+            prev2 = get_location(path2, t - 1)
+            if prev1 == loc2 and prev2 == loc1:
+                return {'loc': [prev1, loc1], 'timestep': t}
+    return None
 
 
 def detect_collisions_among_all_paths(paths):
@@ -22,7 +34,18 @@ def detect_collisions_among_all_paths(paths):
     #           causing the collision, and the timestep at which the collision occurred.
     #           You should use your detect_collision function to find a collision between two robots.
 
-    pass
+    collisions = []
+    for i in range(len(paths)):
+        for j in range(i + 1, len(paths)):
+            collision = detect_first_collision_for_path_pair(paths[i], paths[j])
+            if collision is not None:
+                collisions.append({
+                    'a1': i,
+                    'a2': j,
+                    'loc': collision['loc'],
+                    'timestep': collision['timestep'],
+                })
+    return collisions
 
 
 def standard_splitting(collision):
@@ -35,7 +58,30 @@ def standard_splitting(collision):
     #                          specified timestep, and the second constraint prevents the second agent to traverse the
     #                          specified edge at the specified timestep
 
-    pass
+    constraints = []
+    if len(collision['loc']) == 1:  # vertex collision
+        constraints.append({
+            'agent': collision['a1'],
+            'loc': collision['loc'],
+            'timestep': collision['timestep'],
+        })
+        constraints.append({
+            'agent': collision['a2'],
+            'loc': collision['loc'],
+            'timestep': collision['timestep'],
+        })
+    else:  # edge collision
+        constraints.append({
+            'agent': collision['a1'],
+            'loc': collision['loc'],
+            'timestep': collision['timestep'],
+        })
+        constraints.append({
+            'agent': collision['a2'],
+            'loc': [collision['loc'][1], collision['loc'][0]],
+            'timestep': collision['timestep'],
+        })
+    return constraints
 
 
 class CBSSolver(object):
@@ -117,9 +163,34 @@ class CBSSolver(object):
         #                standard_splitting function). Add a new child node to your open list for each constraint
         #           Ensure to create a copy of any objects that your child nodes might inherit
 
-        # These are just to print debug output - can be modified once you implement the high-level search
-        self.print_results(root)
-        return root['paths']
+        while len(self.open_list) > 0:
+            node = self.pop_node()
+            if len(node['collisions']) == 0:
+                self.print_results(node)
+                return node['paths']
+
+            collision = node['collisions'][0]
+            constraints = standard_splitting(collision)
+            for constraint in constraints:
+                child = copy.deepcopy(node)
+                child['constraints'].append(constraint)
+                agent = constraint['agent']
+                path = a_star(
+                    self.my_map,
+                    self.starts[agent],
+                    self.goals[agent],
+                    self.heuristics[agent],
+                    agent,
+                    child['constraints'],
+                )
+                if path is None:
+                    continue
+                child['paths'][agent] = path
+                child['collisions'] = detect_collisions_among_all_paths(child['paths'])
+                child['cost'] = get_sum_of_cost(child['paths'])
+                self.push_node(child)
+
+        raise BaseException('No solutions')
 
     def print_results(self, node):
         print("\n Found a solution! \n")

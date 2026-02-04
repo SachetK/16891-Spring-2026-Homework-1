@@ -44,6 +44,20 @@ class PrioritizedPlanningSolver(object):
             #            * self.num_of_agents has the number of total agents
             #            * constraints: array of constraints to consider for future A* searches
 
+            planned_cost = 0
+            for planned_path in result:
+                planned_cost += len(planned_path) - 1
+            map_size = len(self.my_map) * len(self.my_map[0])
+            max_timestep = planned_cost + map_size
+            for agent in range(i + 1, self.num_of_agents):
+                for t in range(len(path)):
+                    constraints.append({'agent': agent, 'loc': [path[t]], 'timestep': t})
+                    if t > 0:
+                        constraints.append({'agent': agent, 'loc': [path[t], path[t - 1]], 'timestep': t})
+                goal_timestep = len(path) - 1
+                for t in range(goal_timestep, goal_timestep + max_timestep):
+                    constraints.append({'agent': agent, 'loc': [path[-1]], 'timestep': t})
+
             ##############################
 
         self.CPU_time = timer.time() - start_time
